@@ -25,3 +25,4 @@ venv/
 .claude/
 .vscode/
 .idea/
+!examples/tracks.json

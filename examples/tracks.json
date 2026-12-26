@@ -1,0 +1,11 @@
+{
+  "default": {
+    "subject": "Question For {company}",
+    "body": "Hello,\n\nI'm {sender}. I have a question about {topic} at {company}.\n\nThank you,\n{sender}",
+    "followup": "I wanted to follow up on my note below. If there is someone better to ask, I would be grateful for a pointer.\n\nThank you,\n{sender}",
+    "values": { "sender": "Your Name", "topic": "your topic" },
+    "followup_days": 7,
+    "max_followups": 1,
+    "label": "Outreach"
+  }
+}
