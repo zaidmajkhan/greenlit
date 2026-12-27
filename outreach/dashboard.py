@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import secrets
 import shlex
 import shutil
@@ -17,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import webbrowser
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -34,6 +36,8 @@ PAGE = Path(__file__).with_name("dashboard.html")
 ICON = Path(__file__).with_name("outreach.ico")
 IDLE_SECONDS = 600  # shut down this long after the window is closed
 SEEN = [time.monotonic()]
+STARTED = time.monotonic()
+SHOWN = [0]  # how often the shortcut was used while this was already running
 
 # Windows cannot replace a file while it is being read, so never do both at once.
 _FILE = threading.RLock()
@@ -265,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(200, page, "text/html")
         elif self.path == "/api/state" and self._allowed():
             try:
-                self._reply(200, {**snapshot(app.engine()), "job": JOB})
+                self._reply(200, {**snapshot(app.engine()), "job": JOB, "shown": SHOWN[0]})
             except Exception as exc:  # noqa: BLE001
                 self._reply(500, {"error": str(exc)})
         else:
@@ -280,6 +284,10 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size) or b"{}")
             if self.path == "/api/contact":
                 self._reply(200, history(str(data["email"])))
+                return
+            if self.path == "/api/show":
+                SHOWN[0] += 1
+                self._reply(200, {"starting": time.monotonic() - STARTED < 10})
                 return
             if self.path == "/api/refresh":
                 ok = start("Connecting to Gmail", do_refresh)
@@ -317,6 +325,64 @@ def open_window(url: str) -> None:
         subprocess.Popen([browser, f"--app={url}", "--start-maximized"])
     else:
         webbrowser.open(url)
+
+
+def focus_window() -> bool:
+    """On Windows, bring the open dashboard window to the front. False if there is none."""
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32")
+    callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumWindows.argtypes = [callback, wintypes.LPARAM]
+    for name in ("IsWindowVisible", "IsIconic", "SetForegroundWindow"):
+        getattr(user32, name).argtypes = [wintypes.HWND]
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    for name in ("GetWindowTextW", "GetClassNameW"):
+        getattr(user32, name).argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    found = []
+
+    def look(window: int, _: int) -> bool:
+        title, kind = ctypes.create_unicode_buffer(200), ctypes.create_unicode_buffer(200)
+        user32.GetWindowTextW(window, title, 200)
+        user32.GetClassNameW(window, kind, 200)
+        # Chrome and Edge app windows are titled with the page title alone.
+        if title.value == "Outreach" and kind.value.startswith("Chrome_WidgetWin"):
+            if user32.IsWindowVisible(window):
+                found.append(window)
+        return True
+
+    user32.EnumWindows(callback(look), 0)
+    if not found:
+        return False
+    if user32.IsIconic(found[0]):
+        user32.ShowWindow(found[0], 9)  # restore from the taskbar
+    user32.SetForegroundWindow(found[0])
+    return True
+
+
+def show_running(url: str) -> None:
+    """The dashboard is already running: go back to its window and refresh it."""
+    starting = False
+    try:
+        # Never through a proxy: this only ever talks to this computer.
+        web = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        page = web.open(url, timeout=5).read().decode()
+        token = re.search(r'TOKEN="([^"]+)"', page)
+        headers = {"X-Token": token[1] if token else ""}
+        ask = urllib.request.Request(f"{url}api/show", data=b"{}", headers=headers)
+        starting = json.load(web.open(ask, timeout=5))["starting"]
+    except (OSError, ValueError, KeyError):
+        pass  # an older copy is still running: a window is still worth opening
+    # After a double click the first window may still be on its way.
+    give_up = time.monotonic() + (8 if starting else 0)
+    while not focus_window():
+        if time.monotonic() >= give_up or os.name != "nt":
+            open_window(url)
+            return
+        time.sleep(0.5)
 
 
 def make_shortcut() -> None:
@@ -366,7 +432,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         server = Server(("127.0.0.1", PORT), Handler)
     except OSError:
-        open_window(url)  # already running: just show it
+        show_running(url)
         return
     threading.Thread(target=stop_when_idle, args=(server,), daemon=True).start()
     threading.Timer(0.5, open_window, [url]).start()

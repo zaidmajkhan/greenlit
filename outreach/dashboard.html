@@ -32,7 +32,11 @@ h1{text-transform:capitalize}
 #stats button[aria-pressed=true]{background:var(--sel);border-color:var(--c)}
 .bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 12px;margin-bottom:12px}
 #job.err{border-color:var(--bad);color:var(--bad)}
-progress{width:100%;height:4px;accent-color:var(--acc)}
+.load{flex-basis:100%;height:6px;border-radius:3px;background:var(--line);overflow:hidden;position:relative}
+.load i{position:absolute;inset:0 auto 0 0;width:40%;border-radius:3px;background:linear-gradient(90deg,transparent,var(--acc),transparent);animation:glide 1.6s linear infinite}
+.load.part i{background:var(--acc);animation:none;transition:width .8s ease}
+@keyframes glide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@media (prefers-reduced-motion:reduce){.load:not(.part) i{animation-duration:6s}.load.part i{transition:none}}
 .tools{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
 input[type=search]{min-height:44px;width:360px;max-width:100%;padding:4px 10px;border-radius:4px;border:1px solid var(--line);background:var(--panel)}
 .scroll{background:var(--panel);border:1px solid var(--line);border-radius:4px;overflow:auto;max-height:calc(100vh - 340px);min-height:320px}
@@ -208,8 +212,15 @@ async function open_(email){
 }
 function banner(){
  const j=S.job,el=$("job");let h="",err=false;
- if(j.running)h=`<b>${esc(j.text)}</b>`+(j.total?` ${j.done} of ${j.total}<progress max="${j.total}" value="${j.done}"></progress>`:`<progress></progress>`)+`<div class="mute">This can take a few minutes. You can leave this window open.</div>`;
- else if(j.error){err=true;h="Something went wrong: "+esc(j.error)}
+ if(j.running){
+  // Keep the same bar while the text changes, so it glides without restarting.
+  if(!el.querySelector(".load"))el.innerHTML=`<b></b><span class="mute">This can take a few minutes. You can leave this window open.</span><div class="load" aria-hidden="true"><i></i></div>`;
+  const text=j.text+(j.total?` ${j.done} of ${j.total}`:""),load=el.querySelector(".load"),name=el.querySelector("b");
+  if(name.textContent!==text)name.textContent=text;
+  load.classList.toggle("part",!!j.total);load.firstChild.style.width=j.total?100*j.done/j.total+"%":"";
+  el.hidden=false;el.className="bar";$("refresh").disabled=true;return;
+ }
+ if(j.error){err=true;h="Something went wrong: "+esc(j.error)}
  else h=esc(note);
  el.hidden=!h;el.className="bar"+(err?" err":"");if(el.innerHTML!==h)el.innerHTML=h;
  $("refresh").disabled=j.running;
@@ -240,8 +251,18 @@ function showDrafts(r){
 }
 const boxes=()=>[...$("drafts").querySelectorAll("input")];
 function count(){const c=boxes().filter(b=>b.checked).length;$("go").textContent=c<boxes().length?`Send ${c} of ${boxes().length}`:`Send ${c}`;$("all").hidden=c===boxes().length;$("go").disabled=!c}
+// Only one window: when another one opens, this one closes.
+let gone=false,shows=null;
+const others=new BroadcastChannel("outreach");
+others.onmessage=()=>{gone=true;close();document.body.innerHTML='<p style="padding:40px">Outreach is open in another window. You can close this one.</p>'};
+others.postMessage("opened");
 async function load(){
+ if(gone)return;
  S=await api("/api/state");
+ if(gone)return;
+ // The shortcut was used while this was open: refresh, unless you are in the middle of something.
+ if(shows===null)shows=S.shown;
+ if(S.shown!==shows){shows=S.shown;if(!S.job.running&&!$("dlg").open){location.reload();return}}
  if(seen===null)seen=S.job.running?S.job.id-1:S.job.id;
  render();
  if(!S.job.running&&S.job.id>seen){seen=S.job.id;finished(S.job.result)}
@@ -270,6 +291,6 @@ $("cancel").onclick=()=>$("dlg").close();
 $("go").onclick=()=>{const emails=boxes().filter(b=>b.checked).map(b=>b.value);if(!confirm(`Send ${emails.length} email${emails.length===1?"":"s"} from your Gmail now?`))return;$("dlg").close();act("/api/send",{batch_id:batch,emails})};
 // Fill the screen, even if the browser ignored the start-maximized flag.
 try{moveTo(0,0);resizeTo(screen.availWidth,screen.availHeight)}catch(e){}
-load().then(()=>{if(!S.job.running)act("/api/refresh",{})}).catch(e=>alert(e.message));
-setInterval(()=>load().catch(()=>{$("job").hidden=false;$("job").className="bar err";$("job").textContent="The dashboard stopped. Close this window and open Outreach again."}),2000);
+load().then(()=>{if(!gone&&!S.job.running)act("/api/refresh",{})}).catch(e=>alert(e.message));
+setInterval(()=>load().catch(()=>{if(gone)return;$("job").hidden=false;$("job").className="bar err";$("job").textContent="The dashboard stopped. Close this window and open Outreach again."}),2000);
 </script></body></html>
