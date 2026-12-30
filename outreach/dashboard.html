@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Outreach</title>
+<title>Greenlit</title>
 <style>
 :root{color-scheme:dark;--bg:#050605;--panel:#0e110f;--line:#232a26;--hover:#151b17;--sel:#10261b;--text:#eef4f0;--mute:#a3b0a9;--acc:#3ddc8f;--ok:#3ddc8f;--bad:#ff8f87;--warn:#e9c46a}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -147,7 +147,7 @@ main{margin:58px 0 0 220px;padding:16px 24px;height:calc(100vh - 58px);display:f
 @media (max-width:1100px){#checked{display:none}}
 @media (max-width:800px){#bar{position:static;height:auto;flex-wrap:wrap;gap:8px 16px;padding:10px 12px}#nav{order:3;width:100%;overflow-x:auto;height:44px}#side{position:static;width:auto}#side .foot{display:none}main{margin:0;height:auto;padding:12px}#detail{top:0}}
 </style></head><body>
-<header id="bar"><div class="name"><span class="mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="#04130b"><path d="M2 12 22 3l-5 18-5-6z"/></svg></span>Outreach</div><nav id="nav" aria-label="Sections"><div id="tabs"></div><div id="jobs"></div></nav><div class="checked"><span class="mute" id="checked"></span><button class="quiet" id="refresh">Refresh</button></div></header>
+<header id="bar"><div class="name"><span class="mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="#04130b"><path d="M2 12 22 3l-5 18-5-6z"/></svg></span>Greenlit</div><nav id="nav" aria-label="Sections"><div id="tabs"></div><div id="jobs"></div></nav><div class="checked"><span class="mute" id="checked"></span><button class="quiet" id="refresh">Refresh</button></div></header>
 <aside id="side" aria-label="Filters"><div class="label">Show</div><div id="stats" role="group" aria-label="Show"></div><div id="facets"></div><div class="foot"><span class="mute" id="when"></span></div></aside>
 <main>
 <h1 id="head"></h1>
@@ -370,7 +370,7 @@ function count(){const c=boxes().filter(b=>b.checked).length;$("go").textContent
 // Only one window: when another one opens, this one closes.
 let gone=false,shows=null;
 const others=new BroadcastChannel("outreach");
-others.onmessage=()=>{gone=true;close();document.body.innerHTML='<p style="padding:40px">Outreach is open in another window. You can close this one.</p>'};
+others.onmessage=()=>{gone=true;close();document.body.innerHTML='<p style="padding:40px">Greenlit is open in another window. You can close this one.</p>'};
 others.postMessage("opened");
 async function load(){
  if(gone)return;
@@ -413,5 +413,5 @@ $("go").onclick=()=>{const emails=boxes().filter(b=>b.checked).map(b=>b.value);i
 // Fill the screen, even if the browser ignored the start-maximized flag.
 try{moveTo(0,0);resizeTo(screen.availWidth,screen.availHeight)}catch(e){}
 load().then(()=>loadApps().then(render).catch(()=>{})).then(()=>{if(!gone&&!S.job.running)act("/api/refresh",{})}).catch(e=>alert(e.message));
-setInterval(()=>load().catch(()=>{if(gone)return;$("job").hidden=false;$("job").className="bar err";$("job").textContent="The dashboard stopped. Close this window and open Outreach again."}),2000);
+setInterval(()=>load().catch(()=>{if(gone)return;$("job").hidden=false;$("job").className="bar err";$("job").textContent="The dashboard stopped. Close this window and open Greenlit again."}),2000);
 </script></body></html>

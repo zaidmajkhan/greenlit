@@ -1,8 +1,10 @@
-# Networking Outreach Agent
+# Greenlit
 
-Draft, approve, send and track email outreach from your own Gmail. Works as a command line tool
-and as an MCP server, so an assistant such as Claude can draft and send for you without being able
-to approve its own emails.
+A job search dashboard that runs on your own computer. It tracks outreach replies and applications
+from your Gmail, finds new internships, and drafts follow-ups. Nothing sends until you approve it.
+
+It also works from the command line and as an MCP server, so an assistant such as Claude can draft
+and send for you without being able to approve its own emails.
 
 ## Tracks
 

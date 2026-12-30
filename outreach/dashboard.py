@@ -1,6 +1,6 @@
 """Local web dashboard. Runs only on this computer: python -m outreach.dashboard
 
-Add --shortcut once on Windows to put an "Outreach" icon on the Desktop.
+Add --shortcut once on Windows to put a "Greenlit" icon on the Desktop.
 
 Sending still needs a person: you tick the drafts and confirm in the browser.
 """
@@ -466,7 +466,7 @@ def focus_window() -> bool:
         user32.GetWindowTextW(window, title, 200)
         user32.GetClassNameW(window, kind, 200)
         # Chrome and Edge app windows are titled with the page title alone.
-        if title.value == "Outreach" and kind.value.startswith("Chrome_WidgetWin"):
+        if title.value == "Greenlit" and kind.value.startswith("Chrome_WidgetWin"):
             if user32.IsWindowVisible(window):
                 found.append(window)
         return True
@@ -503,11 +503,11 @@ def show_running(url: str) -> None:
 
 
 def make_shortcut() -> None:
-    """Put an Outreach icon on the Windows Desktop that starts without a console."""
+    """Put a Greenlit icon on the Windows Desktop that starts without a console."""
     python = Path(sys.executable).with_name("pythonw.exe")
     script = (
         "$d=[Environment]::GetFolderPath('Desktop');"
-        '$s=(New-Object -ComObject WScript.Shell).CreateShortcut("$d\\Outreach.lnk");'
+        '$s=(New-Object -ComObject WScript.Shell).CreateShortcut("$d\\Greenlit.lnk");'
         "$s.TargetPath=$env:OR_PY;$s.Arguments=$env:OR_ARGS;"
         "$s.IconLocation=$env:OR_ICON;$s.Save()"
     )
@@ -518,7 +518,7 @@ def make_shortcut() -> None:
         "OR_ICON": str(ICON),
     }
     subprocess.run(["powershell", "-NoProfile", "-Command", script], env=env, check=True)
-    print("Done. There is now an Outreach icon on your Desktop.")
+    print("Done. There is now a Greenlit icon on your Desktop.")
 
 
 def stop_when_idle(server: ThreadingHTTPServer) -> None:
