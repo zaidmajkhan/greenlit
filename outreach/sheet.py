@@ -15,19 +15,44 @@ from outreach.store import Store
 
 SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly"
 CONFIG = "sheet.json"  # {"id": "<spreadsheet id>", "tab": "<tab name>"}
+APPLICATIONS = "All Applications"  # or set "applications" in sheet.json
 
 
 def fetch(home: Path, creds: Any) -> dict[str, dict[str, str]]:
     """The people in the sheet named in sheet.json, keyed by email."""
+    return parse(_rows(home, creds, "tab", ""))
+
+
+def fetch_applications(home: Path, creds: Any) -> list[dict[str, str]]:
+    """The applications you track in the sheet."""
+    return parse_applications(_rows(home, creds, "applications", APPLICATIONS))
+
+
+def _rows(home: Path, creds: Any, setting: str, default: str) -> list[list[str]]:
     from googleapiclient.discovery import build
 
     config = json.loads((home / CONFIG).read_text(encoding="utf-8-sig"))
-    tab = config["tab"].replace("'", "''")
+    tab = (config.get(setting) or default).replace("'", "''")
     service = build("sheets", "v4", credentials=creds, cache_discovery=False)
     data = (
         service.spreadsheets().values().get(spreadsheetId=config["id"], range=f"'{tab}'!A:Z")
     ).execute()
-    return parse(data.get("values", []))
+    return data.get("values", [])
+
+
+def parse_applications(rows: list[list[str]]) -> list[dict[str, str]]:
+    """Rows of the applications tab, with columns found by their header."""
+    headers = [str(h).strip().lower() for h in rows[0]] if rows else []
+    missing = {"status", "company", "role"} - set(headers)
+    if missing:
+        raise ValueError(f"The applications tab has no column {', '.join(sorted(missing))}")
+    out = []
+    for cells in rows[1:]:
+        row = dict(zip(headers, (str(c).strip() for c in cells), strict=False))
+        if row.get("company"):
+            kept = {k: row.get(k, "") for k in ("status", "company", "role")}
+            out.append({**kept, "ref": row.get("req or job id", "")})
+    return out
 
 
 def parse(rows: list[list[str]]) -> dict[str, dict[str, str]]:

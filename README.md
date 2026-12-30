@@ -67,6 +67,17 @@ private folder: `{"id": "SPREADSHEET_ID", "tab": "TAB_NAME"}`. The tab needs the
 `notes_for_claude`. The next Refresh asks you to sign in again. The sheet is only ever read.
 Anyone it marks as replied, bounced or "Do not contact" gets no follow-up.
 
+### Applications
+
+The Applications tab reads emails about jobs you applied to and works out each stage: applied,
+assessment, interview, offer or rejected. What needs you comes first. If `sheet.json` is set up,
+it compares each one with the "All Applications" tab (or the tab named by `"applications"`),
+which needs the columns `status`, `company` and `role`. The sheet is never changed.
+
+Only the subject, company, role, stage and dates are saved, in `applications.json`. Plain rules
+sort the emails for free. To have Claude sort the ones the rules cannot, set `ANTHROPIC_API_KEY`
+and `SORT_WITH_CLAUDE=1` in `.env`. That sends those emails to the Claude API.
+
 ## MCP
 
 ```json

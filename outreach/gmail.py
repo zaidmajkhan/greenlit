@@ -155,6 +155,38 @@ class Gmail:
             )
         return sorted(out, key=lambda m: m["time"])
 
+    def find(self, query: str, limit: int = 3000) -> list[str]:
+        """Ids of the messages matching a search, newest first."""
+        page, ids = None, []
+        while len(ids) < limit:
+            data = (
+                self.api.messages()
+                .list(userId="me", q=query, pageToken=page, maxResults=500)
+                .execute()
+            )
+            ids += [m["id"] for m in data.get("messages", [])]
+            page = data.get("nextPageToken")
+            if not page:
+                break
+        return ids[:limit]
+
+    def read(self, ids: list[str]) -> list[dict[str, Any]]:
+        """Sender, subject, date and text of several messages."""
+        out = []
+        for data in self._full_messages(ids):
+            headers = _headers(data)
+            out.append(
+                {
+                    "id": data["id"],
+                    "thread": data["threadId"],
+                    "time": int(data.get("internalDate", 0)),
+                    "from": headers.get("from", ""),
+                    "subject": headers.get("subject", ""),
+                    "body": _text_of(data.get("payload", {})) or data.get("snippet", ""),
+                }
+            )
+        return out
+
     def _grouped(self, requests: dict[str, Any], skip_missing: bool = False) -> dict[str, Any]:
         """Send many read requests together instead of one round trip each."""
         got: dict[str, Any] = {}

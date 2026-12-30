@@ -18,7 +18,7 @@ h1{font-size:28px;font-weight:700}h2{font-size:20px;font-weight:700}
 .mute{color:var(--mute)}.replied{color:var(--ok)}.bounced{color:var(--bad)}.sent{color:var(--warn)}
 #side{position:fixed;top:0;bottom:0;left:0;width:200px;display:flex;flex-direction:column;gap:4px;padding:16px 10px;background:var(--panel);border-right:1px solid var(--line)}
 #side .name{font-weight:700;font-size:22px;padding:0 10px 14px}
-#tabs{display:flex;flex-direction:column;gap:2px}
+#tabs,#jobs{display:flex;flex-direction:column;gap:2px}#jobs button{display:flex;justify-content:space-between;border:0;text-align:left;padding:8px 12px;background:transparent}#jobs button:hover{background:var(--hover)}#jobs button[aria-current=page]{background:var(--hover);font-weight:600;box-shadow:inset 3px 0 0 var(--acc)}select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:36px;padding:0 8px}.tag.s-offer,.tag.s-interviewed,.tag.s-assessed{color:var(--ok)}.tag.s-interview,.tag.s-assessment,.tag.s-unfinished{color:var(--warn)}.tag.s-rejected,.tag.s-closed{color:var(--bad);font-weight:400}.tag.s-applied{color:var(--mute);font-weight:400}.differ{color:var(--warn)}
 #tabs button{display:flex;justify-content:space-between;border:0;text-align:left;text-transform:capitalize}
 #tabs button[aria-current=page]{background:var(--sel);color:var(--acc);font-weight:600}
 #side .foot{margin-top:auto;display:flex;flex-direction:column;gap:8px}
@@ -123,8 +123,9 @@ th{padding:2px 0}th button{padding-left:16px;padding-right:4px}td{padding-left:1
 .card .scroll{max-height:calc(100vh - 325px)}body.open #stats{gap:8px}body.open #stats button{padding-left:8px;gap:6px}body.open #stats span.key{font-size:13px}
 @media (max-width:900px){#stats{grid-template-columns:1fr 1fr}}
 @media (max-width:700px){#side{width:auto}main{margin-left:0;padding:0 12px 24px}.top{margin:0 -12px 16px;padding:12px}}
+@media (max-width:1600px){body.open th:nth-child(1){width:26%}body.open th:nth-child(2){width:27%}body.open th:nth-child(3){width:30%}body.open th:nth-child(5){width:17%}}
 </style></head><body>
-<nav id="side" aria-label="Tracks"><div class="name"><span class="mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="#04130b"><path d="M2 12 22 3l-5 18-5-6z"/></svg></span>Outreach</div><div class="label">Tracks</div><div id="tabs"></div>
+<nav id="side" aria-label="Tracks"><div class="name"><span class="mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="#04130b"><path d="M2 12 22 3l-5 18-5-6z"/></svg></span>Outreach</div><div class="label">Outreach</div><div id="tabs"></div><div class="label" style="margin-top:18px">Job search</div><div id="jobs"></div>
 <div class="foot"><span class="mute" id="when"></span></div></nav>
 <main>
 <header class="top"><div><h1 id="head"></h1><p>Click a person to read your emails with them.</p></div><div class="checked"><span class="mute" id="checked"></span><button class="quiet" id="refresh">Refresh</button></div></header>
@@ -162,15 +163,58 @@ function order(list){
  // Blank values stay at the bottom in both directions.
  return list.sort((a,b)=>{const x=get(a),y=get(b);return !x-!y||(asc?1:-1)*x.localeCompare(y)});
 }
+// ---- Applications tab ----
+const APPS="@apps",STAGE={offer:"Offer",interview:"Interview",assessment:"Assessment",unfinished:"Not submitted",interviewed:"Interviewed",assessed:"Assessment done",applied:"Applied",rejected:"Rejected",closed:"Closed"};
+let J={applications:[],unsure:[]};
+const over=a=>a.stage==="rejected"||a.stage==="closed",moving=a=>["offer","interview","assessment","interviewed","assessed"].includes(a.stage);
+const FIND={all:()=>true,todo:a=>a.todo,moving:a=>moving(a),over,differs:a=>a.differs,missing:a=>a.sheet===null};
+const until=a=>!a.when?"":(a.stage==="interview"||a.stage==="interviewed"?"":"Due ")+day(a.when)+(a.clock?", "+a.clock:"");
+const JCOLS=[["company","Company",a=>a.company],["role","Role",a=>a.role],["stage","Stage",a=>STAGE[a.stage]],["last","Last email",a=>a.last],["sheet","Your sheet",a=>a.sheet??""]];
+async function loadApps(){J=await api("/api/applications");shown=""}
+function renderApps(){
+ const A=J.applications,n=k=>A.filter(FIND[k]).length,q=$("q").value.toLowerCase();
+ $("head").textContent="Applications";
+ const differs=n("differs"),missing=n("missing"),off=S.job.running?"disabled":"";
+ $("todo").innerHTML=(n("todo")?`<div class="bar ready"><b>${n("todo")} ${n("todo")===1?"needs":"need"} something from you</b><button class="primary" data-filter="todo">Show</button></div>`:`<div class="bar"><b>Nothing needs you right now.</b></div>`)
+  +(differs||missing?`<div class="bar"><span>${differs?`<b>${differs}</b> ${differs===1?"does":"do"} not match your sheet`:""}${differs&&missing?" · ":""}${missing?`<b>${missing}</b> ${missing===1?"is":"are"} not in your sheet`:""}</span><span>${differs?`<button data-filter="differs">Show mismatches</button> `:""}${missing?`<button data-filter="missing">Show missing</button>`:""}</span></div>`:"");
+ $("stats").innerHTML=[["all","All applications","var(--mute)"],["todo","Needs you","var(--warn)"],["moving","Interviews and tests","var(--ok)"],["over","Rejected or closed","var(--bad)"]].map(([k,l,c])=>`<button data-filter="${k}" aria-pressed="${k===filter}" style="--c:${c}"><span class="key">${l}</span><b>${n(k)}</b></button>`).join("");
+ $("cols").innerHTML=JCOLS.map(([k,l])=>`<th aria-sort="${k===sort?(asc?"ascending":"descending"):"none"}"><button data-sort="${k}">${l}${k===sort?(asc?" ↑":" ↓"):""}</button></th>`).join("");
+ const list=A.filter(a=>(FIND[filter]||FIND.all)(a)&&[a.company,a.role,a.ref].join(" ").toLowerCase().includes(q));
+ const get=sort&&JCOLS.find(c=>c[0]===sort)[2];
+ list.sort(get?(a,b)=>{const x=get(a),y=get(b);return !x-!y||(asc?1:-1)*x.localeCompare(y)}:(a,b)=>b.todo-a.todo||(a.todo&&(!a.when-!b.when||a.when.localeCompare(b.when)))||b.last.localeCompare(a.last));
+ const row=a=>`<tr data-row="${esc(a.id)}" class="${a.id===picked?"sel":""}"><td><button data-pick="${esc(a.id)}">${esc(a.company)}</button></td><td title="${esc(a.role)}">${esc(a.role||"Not stated")}</td><td><span class="tag s-${esc(a.stage)}">${STAGE[a.stage]}${a.when&&(a.todo||a.stage==="interview")?" · "+until(a):""}</span></td><td>${day(a.last)}</td><td class="${a.differs?"differ":"mute"}">${a.sheet===null?"Not in sheet":esc(a.sheet||"Blank")}</td></tr>`;
+ const groups=get||filter!=="all"?[["","",list]]:[["Needs you","Soonest first",list.filter(a=>a.todo)],["Interviews and tests","Done, or waiting on them",list.filter(a=>!a.todo&&moving(a))],["Applied","Waiting to hear back",list.filter(a=>!a.todo&&(a.stage==="applied"||a.stage==="unfinished"))],["Rejected or closed","",list.filter(over)]];
+ $("rows").innerHTML=groups.filter(g=>g[2].length).map(([t,h,g])=>(t?`<tr class="group"><td colspan="5">${t} (${g.length})<span>${h}</span></td></tr>`:"")+g.map(row).join("")).join("")
+  +(J.unsure.length&&filter==="all"&&!q&&!get?`<tr class="group"><td colspan="5">Could not sort (${J.unsure.length})<span>Check these in Gmail</span></td></tr>`+J.unsure.map(s=>`<tr><td colspan="5" class="mute">${esc(s)}</td></tr>`).join(""):"")
+  ||`<tr><td colspan="5" class="mute">${A.length?"No match.":"No application emails found yet. Press Refresh."}</td></tr>`;
+ $("count").textContent=`${list.length} of ${A.length} applications`;
+ $("q").placeholder="Search company or role";
+}
+function appDetail(){
+ const a=J.applications.find(x=>x.id===picked),el=$("detail");
+ el.hidden=!a;document.body.classList.toggle("open",!!a);
+ if(!a)return;
+ const link=e=>`https://mail.google.com/mail/?authuser=${encodeURIComponent(S.account)}#all/${encodeURIComponent(e.thread)}`,off=S.job.running?"disabled":"";
+ el.innerHTML=`<div class="row"><div><h2>${esc(a.company)}</h2><div class="mute">${esc(a.role||"Role not stated")}</div></div><button id="shut" data-shut="1">Close</button></div>
+ <dl class="facts"><dt>Stage</dt><dd><span class="tag s-${esc(a.stage)}">${STAGE[a.stage]}</span></dd>${a.when&&!over(a)?`<dt>${a.stage.startsWith("interview")?"When":"Due"}</dt><dd>${fmt(a.when)}${a.clock?", "+esc(a.clock):""}</dd>`:""}<dt>Your sheet</dt><dd class="${a.differs?"differ":""}">${a.sheet===null?"Not in your sheet":esc(a.sheet||"Blank")}${a.differs?" (does not match)":""}</dd>${a.ref?`<dt>Job ID</dt><dd>${esc(a.ref)}</dd>`:""}</dl>
+ ${a.todo?`<button class="primary" data-change="done" data-id="${esc(a.news)}" ${off}>I took care of this</button>`:""}
+ <h2 style="margin-top:20px">Emails</h2>${a.emails.map(e=>`<div class="msg"><div class="row"><b>${esc(STAGE[e.kind]||"Update")}</b><span class="mute">${new Date(e.time).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</span></div><div>${esc(e.subject)}</div><div class="mute"><a target="_blank" rel="noopener" href="${link(e)}">Open in Gmail</a>${e.by==="claude"?" · sorted by Claude":e.by==="you"?" · corrected by you":""}</div></div>`).join("")}
+ <div class="never"><label class="mute">Wrong stage? Set it to <select id="fix" data-id="${esc(a.news)}" ${off}><option value="">Choose</option>${Object.entries(STAGE).map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}<option value="ignore">Not an application</option></select></label></div>`;
+}
+async function change(id,what){try{await api("/api/application",{id,change:what});await loadApps();if(!J.applications.some(a=>a.id===picked))picked=null;render()}catch(e){alert(e.message)}}
 function render(){
- const key=JSON.stringify([S.people,S.tracks,S.upcoming,S.account,$("q").value,S.job.running,track,filter,picked,sort,asc]);
+ const key=JSON.stringify([S.people,S.tracks,S.upcoming,S.account,J.applications.length,$("q").value,S.job.running,track,filter,picked,sort,asc]);
  if(key===shown)return;shown=key;
- const names=Object.keys(S.tracks);if(!names.includes(track))track=names[0];
+ const names=Object.keys(S.tracks);if(!names.includes(track)&&track!==APPS)track=names[0];
  const P=S.people.filter(p=>p.track===track),count=s=>P.filter(p=>p.status===s).length;
  const focus=document.activeElement&&document.activeElement.dataset,held=focus&&["tab","filter","pick","sort","draft"].find(k=>focus[k]),heldValue=held&&focus[held];
  $("when").textContent=fmt(S.today);
  $("head").textContent=track+" outreach";
  $("tabs").innerHTML=names.map(t=>`<button data-tab="${esc(t)}" ${t===track?'aria-current="page"':""}><span>${esc(t)}</span><span class="mute">${S.people.filter(p=>p.track===t).length}</span></button>`).join("");
+ $("jobs").innerHTML=`<button data-tab="${APPS}" ${track===APPS?'aria-current="page"':""}><span>Applications</span><span class="mute">${J.applications.length}</span></button>`;
+ const refocus=()=>{if(held){const el=[...document.querySelectorAll(`[data-${held}]`)].find(e=>e.dataset[held]===heldValue);if(el)el.focus({preventScroll:true})}};
+ if(track===APPS){renderApps();refocus();appDetail();return}
+ $("q").placeholder="Search name, company or email";
  const due=(S.tracks[track]||{}).follow_ups_due||0,next=S.upcoming.find(u=>u.track===track),many=n=>n===1?"follow-up":"follow-ups";
  const owed=P.filter(p=>p.answer).length,replied=owed?`<div class="bar"><b>${owed} ${owed===1?"person is":"people are"} waiting for your answer</b><button data-filter="replied">Show replies</button></div>`:"";
  $("todo").innerHTML=replied+(due?`<div class="bar ready"><b>${due} ${many(due)} ${due===1?"is":"are"} ready</b><button class="primary" data-draft="${esc(track)}" ${S.job.running?"disabled":""}>Review drafts</button></div>`
@@ -185,10 +229,11 @@ function render(){
  const groups=sort||filter!=="all"?[["","",list]]:[["Needs your answer","They wrote last. Longest wait first",list.filter(p=>p.answer)],["Replied","You wrote last",list.filter(p=>p.status==="replied"&&!p.answer)],["Waiting for reply","A follow-up goes out only if you approve it",list.filter(p=>p.status==="sent")],["Everything else","Bounced, stopped or not emailed",list.filter(p=>p.status!=="replied"&&p.status!=="sent")]];
  $("rows").innerHTML=groups.filter(g=>g[2].length).map(([t,h,g])=>(t?`<tr class="group"><td colspan="5">${t} (${g.length})<span>${h}</span></td></tr>`:"")+g.map(row).join("")).join("")||`<tr><td colspan="5" class="mute">No match.</td></tr>`;
  $("count").textContent=`${list.length} of ${P.length} contacts`;
- if(held){const el=[...document.querySelectorAll(`[data-${held}]`)].find(e=>e.dataset[held]===heldValue);if(el)el.focus({preventScroll:true})}
+ refocus();
  detail();
 }
 function detail(){
+ if(track===APPS){appDetail();return}
  const p=S.people.find(x=>x.email===picked&&x.track===track),el=$("detail");
  el.hidden=!p;document.body.classList.toggle("open",!!p);
  if(!p)return;
@@ -205,6 +250,7 @@ function shut(){
 }
 async function open_(email){
  picked=email;render();$("detail").scrollTop=0;$("shut")?.focus({preventScroll:true});
+ if(track===APPS)return;
  if(cache[email]&&!cache[email].error)return;
  delete cache[email];detail();
  try{cache[email]=(await api("/api/contact",{email})).messages}catch(e){cache[email]={error:e.message}}
@@ -232,10 +278,15 @@ function showChecked(){
 showChecked();
 const few=a=>a.slice(0,3).join(", ")+(a.length>3?` and ${a.length-3} more`:"");
 function sheetNote(r){
+ const apps=(r.apps_new?` ${r.apps_new} new application emails.`:"")+(r.apps_error?" Application emails could not be read: "+r.apps_error:"")+(r.apps_sheet_error?" Your applications tab could not be read: "+r.apps_sheet_error:"");
+ return apps+outreachNote(r);
+}
+function outreachNote(r){
  if(r.sheet_error)return " Your sheet could not be read, so only Gmail was checked: "+r.sheet_error;
  return (r.sheet_stopped?.length?` Follow-ups stopped because of your sheet: ${few(r.sheet_stopped)}.`:"")+(r.sheet_only?.length?` In your sheet but not found in Gmail labels: ${few(r.sheet_only)}.`:"");
 }
 function finished(r){
+ loadApps().then(render).catch(()=>{});
  if(!r)return;
  for(const k in cache)delete cache[k];shown="";
  if(r.kind==="refresh"){try{localStorage.setItem("checked",new Date().toISOString())}catch(e){}showChecked()}
@@ -274,7 +325,8 @@ $("q").oninput=()=>render();
 document.addEventListener("click",e=>{const hit=e.target.closest("button"),row=e.target.closest("tr[data-row]"),d=hit?hit.dataset:row?{pick:row.dataset.row}:{};
  if(d.shut)shut();
  if(d.sort){asc=sort===d.sort?!asc:true;sort=d.sort;render()}
- if(d.tab){track=d.tab;picked=null;filter="all";render()}
+ if(d.tab){track=d.tab;picked=null;filter="all";sort=null;$("q").value="";render()}
+ if(d.change)change(d.id,d.change);
  if(d.filter){filter=d.filter;render()}
  if(d.pick)open_(d.pick);
  if(d.draft)act("/api/preview",{track:d.draft});
@@ -286,11 +338,12 @@ document.addEventListener("keydown",e=>{
  if(at&&(e.key==="ArrowDown"||e.key==="ArrowUp")){e.preventDefault();const all=[...document.querySelectorAll("#rows [data-pick]")],n=all.indexOf(e.target)+(e.key==="ArrowDown"?1:-1);if(all[n])all[n].focus()}
 });
 $("drafts").onchange=count;
+document.addEventListener("change",e=>{if(e.target.id==="fix"&&e.target.value)change(e.target.dataset.id,e.target.value)});
 $("all").onclick=()=>{boxes().forEach(b=>b.checked=true);count()};
 $("cancel").onclick=()=>$("dlg").close();
 $("go").onclick=()=>{const emails=boxes().filter(b=>b.checked).map(b=>b.value);if(!confirm(`Send ${emails.length} email${emails.length===1?"":"s"} from your Gmail now?`))return;$("dlg").close();act("/api/send",{batch_id:batch,emails})};
 // Fill the screen, even if the browser ignored the start-maximized flag.
 try{moveTo(0,0);resizeTo(screen.availWidth,screen.availHeight)}catch(e){}
-load().then(()=>{if(!gone&&!S.job.running)act("/api/refresh",{})}).catch(e=>alert(e.message));
+load().then(()=>loadApps().then(render).catch(()=>{})).then(()=>{if(!gone&&!S.job.running)act("/api/refresh",{})}).catch(e=>alert(e.message));
 setInterval(()=>load().catch(()=>{if(gone)return;$("job").hidden=false;$("job").className="bar err";$("job").textContent="The dashboard stopped. Close this window and open Outreach again."}),2000);
 </script></body></html>

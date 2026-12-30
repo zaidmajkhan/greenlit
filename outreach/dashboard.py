@@ -25,9 +25,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from outreach import app, sheet
+from outreach import app, applications, sheet
 from outreach.engine import Engine
-from outreach.gmail import Gmail
+from outreach.gmail import Gmail, address_of
 from outreach.store import STOPPED, Store
 
 PORT = 8765
@@ -195,6 +195,73 @@ def check_sheet(engine: Engine, gmail: Gmail) -> dict[str, Any]:
     }
 
 
+def saved_rows() -> list[dict[str, str]]:
+    """Your applications tab as it was at the last check."""
+    path = app.home() / "applications-sheet.json"
+    with _FILE:
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+
+
+def check_applications(engine: Engine, gmail: Gmail) -> dict[str, Any]:
+    """Read new emails about job applications. A problem here never blocks the outreach work."""
+    path, today, out = app.home() / "applications.json", date.today(), {}
+    try:
+        if (app.home() / sheet.CONFIG).exists():
+            JOB["text"] = "Reading your applications tab"
+            try:
+                rows = sheet.fetch_applications(app.home(), gmail.creds)
+                with _FILE:
+                    saved = app.home() / "applications-sheet.json"
+                    saved.write_text(json.dumps(rows), encoding="utf-8")
+            except Exception as exc:  # noqa: BLE001 - emails can still be read
+                out["apps_sheet_error"] = str(getattr(exc, "reason", "") or exc)
+        JOB["text"] = "Reading application emails"
+        threads = {c.thread_id for c in engine.store.contacts.values() if c.thread_id}
+
+        def yours(message: dict[str, Any]) -> bool:
+            # Mail with people you reached out to belongs to the outreach tabs.
+            known = address_of(message["from"]) in engine.store.contacts
+            return known or message["thread"] in threads
+
+        with _FILE:
+            data = applications.load(path)
+        try:
+            out["apps_new"] = applications.collect(
+                gmail,
+                data,
+                [r["company"] for r in saved_rows()],
+                yours,
+                today,
+                progress=lambda done, total: JOB.update(done=done, total=total),
+                ask=applications.claude_sorter(),
+            )
+        finally:  # what was read before a dropped connection is still worth keeping
+            with _FILE:
+                applications.save(path, data)
+    except Exception as exc:  # noqa: BLE001 - shown in the page
+        out["apps_error"] = str(getattr(exc, "reason", "") or exc)
+    finally:
+        JOB.update(done=0, total=0)
+    return out
+
+
+def list_applications() -> dict[str, Any]:
+    """Every application found so far, compared with the sheet."""
+    with _FILE:
+        data = applications.load(app.home() / "applications.json")
+    unsure = [e["subject"] for e in data["events"].values() if e["kind"] == "unsure"]
+    found = applications.build(data["events"], saved_rows(), date.today())
+    return {"applications": found, "unsure": unsure}
+
+
+def correct_application(key: str, change: str) -> None:
+    path = app.home() / "applications.json"
+    with _FILE:
+        data = applications.load(path)
+        applications.correct(data, key, change)
+        applications.save(path, data)
+
+
 def do_refresh() -> dict[str, Any]:
     state = app.home() / "state.json"
     if state.exists():  # keep the previous copy, since a refresh rewrites it
@@ -203,7 +270,8 @@ def do_refresh() -> dict[str, Any]:
     added = import_labels(engine, gmail)
     JOB["text"] = "Checking for replies"
     changed = engine.sync(gmail)
-    return {"kind": "refresh", "added": added, **changed, **check_sheet(engine, gmail)}
+    extra = {**check_sheet(engine, gmail), **check_applications(engine, gmail)}
+    return {"kind": "refresh", "added": added, **changed, **extra}
 
 
 def do_preview(track: str) -> dict[str, Any]:
@@ -272,6 +340,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._reply(200, {**snapshot(app.engine()), "job": JOB, "shown": SHOWN[0]})
             except Exception as exc:  # noqa: BLE001
                 self._reply(500, {"error": str(exc)})
+        elif self.path == "/api/applications" and self._allowed():
+            try:
+                self._reply(200, list_applications())
+            except Exception as exc:  # noqa: BLE001
+                self._reply(500, {"error": str(exc)})
         else:
             self._reply(404, {"error": "Not found"})
 
@@ -295,6 +368,11 @@ class Handler(BaseHTTPRequestHandler):
                 ok = start("Starting", lambda: do_preview(data["track"]))
             elif self.path == "/api/send":
                 ok = start("Starting", lambda: do_send(data["batch_id"], data["emails"]))
+            elif self.path == "/api/application":
+                with _guard:
+                    ok = not JOB["running"]  # a refresh rewrites the same file
+                    if ok:
+                        correct_application(str(data["id"]), str(data["change"]))
             elif self.path == "/api/close":
                 with _guard:
                     ok = not JOB["running"]
