@@ -10,6 +10,7 @@ state.backup.json
 sheet.json
 sheet-cache.json
 applications*.json
+openings.json
 state.tmp
 *.csv
 !examples/*.csv

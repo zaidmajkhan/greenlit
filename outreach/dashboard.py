@@ -25,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from outreach import app, applications, sheet
+from outreach import app, applications, openings, sheet
 from outreach.engine import Engine
 from outreach.gmail import Gmail, address_of
 from outreach.store import STOPPED, Store
@@ -254,6 +254,39 @@ def list_applications() -> dict[str, Any]:
     return {"applications": found, "unsure": unsure}
 
 
+def check_openings() -> dict[str, Any]:
+    """Look for newly posted internships. A problem here never blocks anything else."""
+    path = app.home() / "openings.json"
+    JOB["text"] = "Looking for new internships"
+    try:
+        with _FILE:
+            data = openings.load(path)
+        openings.update(data, date.today())
+        with _FILE:
+            data["hidden"] = openings.load(path)["hidden"]
+            applications.save(path, data)
+    except Exception as exc:  # noqa: BLE001 - shown in the page
+        return {"jobs_error": str(getattr(exc, "reason", "") or exc)}
+    return {}
+
+
+def list_openings() -> dict[str, Any]:
+    """New internships that are not in your sheet or your application emails."""
+    with _FILE:
+        data = openings.load(app.home() / "openings.json")
+    applied = list_applications()["applications"]
+    found = openings.pick(data["jobs"], saved_rows(), applied, set(data["hidden"]))
+    return {"openings": found, "areas": openings.AREAS}
+
+
+def hide_opening(key: str) -> None:
+    path = app.home() / "openings.json"
+    with _FILE:
+        data = openings.load(path)
+        data["hidden"].append(key)
+        applications.save(path, data)
+
+
 def correct_application(key: str, change: str) -> None:
     path = app.home() / "applications.json"
     with _FILE:
@@ -271,6 +304,7 @@ def do_refresh() -> dict[str, Any]:
     JOB["text"] = "Checking for replies"
     changed = engine.sync(gmail)
     extra = {**check_sheet(engine, gmail), **check_applications(engine, gmail)}
+    extra |= check_openings()
     return {"kind": "refresh", "added": added, **changed, **extra}
 
 
@@ -340,9 +374,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._reply(200, {**snapshot(app.engine()), "job": JOB, "shown": SHOWN[0]})
             except Exception as exc:  # noqa: BLE001
                 self._reply(500, {"error": str(exc)})
-        elif self.path == "/api/applications" and self._allowed():
+        elif self.path in ("/api/applications", "/api/openings") and self._allowed():
             try:
-                self._reply(200, list_applications())
+                jobs = self.path == "/api/openings"
+                self._reply(200, list_openings() if jobs else list_applications())
             except Exception as exc:  # noqa: BLE001
                 self._reply(500, {"error": str(exc)})
         else:
@@ -361,6 +396,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/show":
                 SHOWN[0] += 1
                 self._reply(200, {"starting": time.monotonic() - STARTED < 10})
+                return
+            if self.path == "/api/hide":
+                hide_opening(str(data["id"]))
+                self._reply(200, {"ok": True})
                 return
             if self.path == "/api/refresh":
                 ok = start("Connecting to Gmail", do_refresh)

@@ -250,11 +250,15 @@ def _norm(text: str) -> str:
 
 def same_company(a: str, b: str) -> bool:
     """Whether two spellings name one company, such as JPMorganChase and JPMorgan Chase."""
-    names = [[_norm(part) for part in text.split(" / ")] for text in (a, b)]
-    for x in names[0]:
-        for y in names[1]:
-            short, long = sorted((x, y), key=len)
-            if short and (short == long or (len(short) >= 4 and long.startswith(short))):
+    for x in a.split(" / "):
+        for y in b.split(" / "):
+            short, long = sorted((_norm(x), _norm(y)), key=len)
+            if short and short == long:
+                return True
+            # "Lucid" is "Lucid Motors", but "Meta" is not "Metabase".
+            words = [_norm(w) for w in re.split(r"[\s,]+", x if _norm(x) == long else y)]
+            starts = {"".join(words[:n]) for n in range(1, len(words) + 1)}
+            if len(short) >= 4 and (short in starts or long == short + "co"):
                 return True
     return False
 

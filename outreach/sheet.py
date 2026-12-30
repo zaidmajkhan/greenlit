@@ -51,7 +51,7 @@ def parse_applications(rows: list[list[str]]) -> list[dict[str, str]]:
         row = dict(zip(headers, (str(c).strip() for c in cells), strict=False))
         if row.get("company"):
             kept = {k: row.get(k, "") for k in ("status", "company", "role")}
-            out.append({**kept, "ref": row.get("req or job id", "")})
+            out.append({**kept, "ref": row.get("req or job id", ""), "link": row.get("link", "")})
     return out
 
 

@@ -67,6 +67,13 @@ private folder: `{"id": "SPREADSHEET_ID", "tab": "TAB_NAME"}`. The tab needs the
 `notes_for_claude`. The next Refresh asks you to sign in again. The sheet is only ever read.
 Anyone it marks as replied, bounced or "Do not contact" gets no follow-up.
 
+### New jobs
+
+Each refresh reads the public internship list kept by
+[Simplify](https://github.com/SimplifyJobs/Summer2027-Internships) and shows US internships from
+the last two weeks that are not in your sheet, Dallas first. Edit `FIELDS` and `_DALLAS` in
+`outreach/openings.py` to change what fits. It only shows links: it never applies.
+
 ### Applications
 
 The Applications tab reads emails about jobs you applied to and works out each stage: applied,

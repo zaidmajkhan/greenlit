@@ -124,12 +124,33 @@ th{padding:2px 0}th button{padding-left:16px;padding-right:4px}td{padding-left:1
 @media (max-width:900px){#stats{grid-template-columns:1fr 1fr}}
 @media (max-width:700px){#side{width:auto}main{margin-left:0;padding:0 12px 24px}.top{margin:0 -12px 16px;padding:12px}}
 @media (max-width:1600px){body.open th:nth-child(1){width:26%}body.open th:nth-child(2){width:27%}body.open th:nth-child(3){width:30%}body.open th:nth-child(5){width:17%}}
+/* Tabs on top, filters on the left */
+#bar{position:fixed;inset:0 0 auto 0;height:58px;display:flex;align-items:center;gap:24px;padding:0 20px;background:#090b0a;border-bottom:1px solid var(--line);z-index:3}
+#bar .name{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}#bar .checked{margin-left:auto;white-space:nowrap}
+#nav,#tabs,#jobs{display:flex;flex-direction:row;gap:4px;height:100%}#nav{gap:12px}#jobs{border-left:1px solid var(--line);padding-left:12px}
+#tabs button,#jobs button{border-radius:0;height:100%;padding:0 12px;gap:8px;align-items:center;border:0;background:transparent;color:var(--mute);white-space:nowrap}
+#tabs button:hover,#jobs button:hover{background:var(--hover)}
+#tabs button[aria-current=page],#jobs button[aria-current=page]{background:transparent;color:var(--text);font-weight:600;box-shadow:inset 0 -3px 0 var(--acc)}
+#tabs button .mute,#jobs button .mute{font-size:13px;font-weight:400}
+#side{top:58px;width:220px;padding:18px 10px;overflow:auto;gap:2px}
+#side .label{font-size:12px;padding:0 12px 6px}#facets .label{margin-top:20px}
+#stats,body.open #stats{display:flex;flex-direction:column;gap:2px;margin:0}#facets div[role=group]{display:flex;flex-direction:column;gap:2px}
+#stats button,body.open #stats button,#facets button{display:flex;flex-direction:row;align-items:center;gap:8px;min-height:36px;padding:4px 12px;border:0;border-radius:8px;background:transparent;text-align:left;font-size:14px;color:var(--text)}
+#stats button:hover,#facets button:hover{background:var(--hover)}
+#stats button[aria-pressed=true],body.open #stats button[aria-pressed=true],#facets button[aria-pressed=true]{background:var(--sel);font-weight:600}
+#stats b,#facets b{order:2;margin-left:auto;font-size:13px;font-weight:400;color:var(--mute)}#stats small{display:none}
+#stats span.key,body.open #stats span.key{font-size:14px;white-space:normal;line-height:1.25}body.open #stats .key::before{display:block}#stats .key::before{flex:none}
+main{margin:58px 0 0 220px;padding:16px 24px;height:calc(100vh - 58px);display:flex;flex-direction:column;overflow:auto}
+#head{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#job,#todo{flex:none}.card{flex:1;min-height:340px;display:flex;flex-direction:column}.card .scroll{flex:1;min-height:0;max-height:none}
+#detail{top:58px}
+@media (max-width:1100px){#checked{display:none}}
+@media (max-width:800px){#bar{position:static;height:auto;flex-wrap:wrap;gap:8px 16px;padding:10px 12px}#nav{order:3;width:100%;overflow-x:auto;height:44px}#side{position:static;width:auto}#side .foot{display:none}main{margin:0;height:auto;padding:12px}#detail{top:0}}
 </style></head><body>
-<nav id="side" aria-label="Tracks"><div class="name"><span class="mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="#04130b"><path d="M2 12 22 3l-5 18-5-6z"/></svg></span>Outreach</div><div class="label">Outreach</div><div id="tabs"></div><div class="label" style="margin-top:18px">Job search</div><div id="jobs"></div>
-<div class="foot"><span class="mute" id="when"></span></div></nav>
+<header id="bar"><div class="name"><span class="mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="#04130b"><path d="M2 12 22 3l-5 18-5-6z"/></svg></span>Outreach</div><nav id="nav" aria-label="Sections"><div id="tabs"></div><div id="jobs"></div></nav><div class="checked"><span class="mute" id="checked"></span><button class="quiet" id="refresh">Refresh</button></div></header>
+<aside id="side" aria-label="Filters"><div class="label">Show</div><div id="stats" role="group" aria-label="Show"></div><div id="facets"></div><div class="foot"><span class="mute" id="when"></span></div></aside>
 <main>
-<header class="top"><div><h1 id="head"></h1><p>Click a person to read your emails with them.</p></div><div class="checked"><span class="mute" id="checked"></span><button class="quiet" id="refresh">Refresh</button></div></header>
-<div id="stats" role="group" aria-label="Show contacts by status"></div>
+<h1 id="head"></h1>
 <div class="bar" id="job" role="status" aria-live="polite" hidden></div>
 <section id="todo" aria-label="What to do now"></section>
 <div class="card"><div class="tools"><span class="mute" id="count"></span><input type="search" id="q" placeholder="Search name, company or email" aria-label="Search contacts"></div>
@@ -170,14 +191,55 @@ const over=a=>a.stage==="rejected"||a.stage==="closed",moving=a=>["offer","inter
 const FIND={all:()=>true,todo:a=>a.todo,moving:a=>moving(a),over,differs:a=>a.differs,missing:a=>a.sheet===null};
 const until=a=>!a.when?"":(a.stage==="interview"||a.stage==="interviewed"?"":"Due ")+day(a.when)+(a.clock?", "+a.clock:"");
 const JCOLS=[["company","Company",a=>a.company],["role","Role",a=>a.role],["stage","Stage",a=>STAGE[a.stage]],["last","Last email",a=>a.last],["sheet","Your sheet",a=>a.sheet??""]];
-async function loadApps(){J=await api("/api/applications");shown=""}
+async function loadApps(){[J,N]=await Promise.all([api("/api/applications"),api("/api/openings")]);shown=""}
+// ---- New jobs tab ----
+const NEWS="@new";
+let N={openings:[],areas:[]};
+const recent=j=>j.posted>=new Date(new Date(S.today+"T12:00:00")-3*864e5).toISOString().slice(0,10);
+const JOBS={all:()=>true,mine:j=>j.mine,recent};
+const NCOLS=[["company","Company",j=>j.company],["role","Role",j=>j.role],["place","Location",j=>j.places[0]||""],["posted","Posted",j=>j.posted],["field","Field",j=>j.field]];
+let facet={area:"",field:""};
+function facets(){
+ const A=N.openings,group=(name,title,options)=>`<div class="label">${title}</div><div role="group" aria-label="${title}">${options.map(([v,l,n])=>`<button data-facet="${name}:${esc(v)}" aria-pressed="${facet[name]===v}"><span>${esc(l)}</span><b>${n}</b></button>`).join("")}</div>`;
+ const fields=["Operations","Product and projects","AI and data","Software"];
+ return group("area","Location",[["","Anywhere in the US",A.length],...N.areas.map((l,i)=>[String(i),l,A.filter(j=>j.area===i).length])])+group("field","Field",[["","All fields",A.length],...fields.map(f=>[f,f,A.filter(j=>j.field===f).length])]);
+}
+function renderJobs(){
+ const A=N.openings,n=k=>A.filter(JOBS[k]).length,q=$("q").value.toLowerCase();
+ $("head").textContent="New jobs";$("q").placeholder="Search company, role or place";
+ $("todo").innerHTML=`<div class="bar"><span class="mute">US internships from the last 2 weeks that are not in your sheet yet.</span></div>`;
+ $("stats").innerHTML=[["all","All new jobs","var(--mute)"],["mine","Companies you track","var(--warn)"],["recent","Last 3 days","var(--mute)"]].map(([k,l,c])=>`<button data-filter="${k}" aria-pressed="${k===filter}" style="--c:${c}"><span class="key">${l}</span><b>${n(k)}</b></button>`).join("");
+ $("cols").innerHTML=NCOLS.map(([k,l])=>`<th aria-sort="${k===sort?(asc?"ascending":"descending"):"none"}"><button data-sort="${k}">${l}${k===sort?(asc?" ↑":" ↓"):""}</button></th>`).join("");
+ const list=A.filter(j=>(JOBS[filter]||JOBS.all)(j)&&(facet.area===""||j.area===+facet.area)&&(facet.field===""||j.field===facet.field)&&[j.company,j.role,j.field,...j.places].join(" ").toLowerCase().includes(q));
+ const get=sort&&NCOLS.find(c=>c[0]===sort)[2];
+ if(get)list.sort((a,b)=>(asc?1:-1)*get(a).localeCompare(get(b)));
+ const row=j=>`<tr data-row="${esc(j.id)}" class="${j.id===picked?"sel":""}"><td><button data-pick="${esc(j.id)}">${esc(j.company)}</button></td><td title="${esc(j.role)}">${esc(j.role)}</td><td title="${esc(j.places.join("; "))}">${esc(j.places[0]||"")}${j.places.length>1?` +${j.places.length-1}`:""}</td><td>${day(j.posted)}</td><td class="mute">${esc(j.field)}</td></tr>`;
+ const groups=get?[["",list]]:N.areas.map((t,i)=>[t,list.filter(j=>j.area===i)]);
+ $("rows").innerHTML=groups.filter(g=>g[1].length).map(([t,g])=>(t?`<tr class="group"><td colspan="5">${esc(t)} (${g.length})<span>Your major first, then companies you track</span></td></tr>`:"")+g.map(row).join("")).join("")||`<tr><td colspan="5" class="mute">${A.length?"No match.":"No new jobs yet. Press Refresh."}</td></tr>`;
+ $("count").textContent=`${list.length} of ${A.length} new jobs`;
+}
+function jobDetail(){
+ const j=N.openings.find(x=>x.id===picked),el=$("detail");
+ el.hidden=!j;document.body.classList.toggle("open",!!j);
+ if(!j)return;
+ el.innerHTML=`<div class="row"><div><h2>${esc(j.company)}</h2><div class="mute">${esc(j.role)}</div></div><button id="shut" data-shut="1">Close</button></div>
+ <dl class="facts"><dt>Location</dt><dd>${esc(j.places.join("; "))}</dd><dt>Posted</dt><dd>${fmt(j.posted)}</dd><dt>Field</dt><dd>${esc(j.field)}</dd><dt>Company</dt><dd>${j.mine?"Already in your sheet":"New to you"}</dd></dl>
+ <p><a target="_blank" rel="noopener noreferrer" href="${esc(j.url)}">Open the posting</a></p>
+ <div class="row" style="justify-content:flex-start;margin-top:14px"><button class="primary" data-copy="${esc(j.id)}">Copy row for your sheet</button><button data-hide="${esc(j.id)}">Not for me</button></div>
+ <p class="mute" style="margin-top:10px">Paste the row into All Applications. This job then leaves the list at the next refresh.</p>`;
+}
+async function copyRow(b){
+ const j=N.openings.find(x=>x.id===b.dataset.copy),track=j.field==="Operations"||j.field.startsWith("Product")?"ISEN/Ops":"SWE/AI";
+ // A leading = + - or @ would turn the cell into a formula.
+ const cells=["To apply",j.company,j.role,track,j.places.join("; "),"","","","","","",j.url].map(c=>c.replace(/[\t\n\r]+/g," ").replace(/^[=+\-@]+/,""));
+ try{await navigator.clipboard.writeText(cells.join("\t"));b.textContent="Copied"}catch(e){alert("Could not copy: "+e.message)}
+}
+async function hide(id){try{await api("/api/hide",{id});N.openings=N.openings.filter(j=>j.id!==id);picked=null;shown="";render()}catch(e){alert(e.message)}}
 function renderApps(){
  const A=J.applications,n=k=>A.filter(FIND[k]).length,q=$("q").value.toLowerCase();
  $("head").textContent="Applications";
- const differs=n("differs"),missing=n("missing"),off=S.job.running?"disabled":"";
- $("todo").innerHTML=(n("todo")?`<div class="bar ready"><b>${n("todo")} ${n("todo")===1?"needs":"need"} something from you</b><button class="primary" data-filter="todo">Show</button></div>`:`<div class="bar"><b>Nothing needs you right now.</b></div>`)
-  +(differs||missing?`<div class="bar"><span>${differs?`<b>${differs}</b> ${differs===1?"does":"do"} not match your sheet`:""}${differs&&missing?" · ":""}${missing?`<b>${missing}</b> ${missing===1?"is":"are"} not in your sheet`:""}</span><span>${differs?`<button data-filter="differs">Show mismatches</button> `:""}${missing?`<button data-filter="missing">Show missing</button>`:""}</span></div>`:"");
- $("stats").innerHTML=[["all","All applications","var(--mute)"],["todo","Needs you","var(--warn)"],["moving","Interviews and tests","var(--ok)"],["over","Rejected or closed","var(--bad)"]].map(([k,l,c])=>`<button data-filter="${k}" aria-pressed="${k===filter}" style="--c:${c}"><span class="key">${l}</span><b>${n(k)}</b></button>`).join("");
+ $("todo").innerHTML=(n("todo")?`<div class="bar ready"><b>${n("todo")} ${n("todo")===1?"needs":"need"} something from you</b><button class="primary" data-filter="todo">Show</button></div>`:`<div class="bar"><b>Nothing needs you right now.</b></div>`);
+ $("stats").innerHTML=[["all","All applications","var(--mute)"],["todo","Needs you","var(--warn)"],["moving","Interviews and tests","var(--ok)"],["over","Rejected or closed","var(--bad)"],["differs","Does not match sheet","var(--warn)"],["missing","Not in your sheet","var(--mute)"]].map(([k,l,c])=>`<button data-filter="${k}" aria-pressed="${k===filter}" style="--c:${c}"><span class="key">${l}</span><b>${n(k)}</b></button>`).join("");
  $("cols").innerHTML=JCOLS.map(([k,l])=>`<th aria-sort="${k===sort?(asc?"ascending":"descending"):"none"}"><button data-sort="${k}">${l}${k===sort?(asc?" ↑":" ↓"):""}</button></th>`).join("");
  const list=A.filter(a=>(FIND[filter]||FIND.all)(a)&&[a.company,a.role,a.ref].join(" ").toLowerCase().includes(q));
  const get=sort&&JCOLS.find(c=>c[0]===sort)[2];
@@ -203,17 +265,19 @@ function appDetail(){
 }
 async function change(id,what){try{await api("/api/application",{id,change:what});await loadApps();if(!J.applications.some(a=>a.id===picked))picked=null;render()}catch(e){alert(e.message)}}
 function render(){
- const key=JSON.stringify([S.people,S.tracks,S.upcoming,S.account,J.applications.length,$("q").value,S.job.running,track,filter,picked,sort,asc]);
+ const key=JSON.stringify([S.people,S.tracks,S.upcoming,S.account,J.applications.length,N.openings.length,$("q").value,S.job.running,track,filter,facet,picked,sort,asc]);
  if(key===shown)return;shown=key;
- const names=Object.keys(S.tracks);if(!names.includes(track)&&track!==APPS)track=names[0];
+ $("facets").innerHTML=track===NEWS?facets():"";
+ const names=Object.keys(S.tracks);if(!names.includes(track)&&track!==APPS&&track!==NEWS)track=names[0];
  const P=S.people.filter(p=>p.track===track),count=s=>P.filter(p=>p.status===s).length;
- const focus=document.activeElement&&document.activeElement.dataset,held=focus&&["tab","filter","pick","sort","draft"].find(k=>focus[k]),heldValue=held&&focus[held];
+ const focus=document.activeElement&&document.activeElement.dataset,held=focus&&["tab","filter","facet","pick","sort","draft"].find(k=>focus[k]),heldValue=held&&focus[held];
  $("when").textContent=fmt(S.today);
  $("head").textContent=track+" outreach";
  $("tabs").innerHTML=names.map(t=>`<button data-tab="${esc(t)}" ${t===track?'aria-current="page"':""}><span>${esc(t)}</span><span class="mute">${S.people.filter(p=>p.track===t).length}</span></button>`).join("");
- $("jobs").innerHTML=`<button data-tab="${APPS}" ${track===APPS?'aria-current="page"':""}><span>Applications</span><span class="mute">${J.applications.length}</span></button>`;
+ $("jobs").innerHTML=`<button data-tab="${APPS}" ${track===APPS?'aria-current="page"':""}><span>Applications</span><span class="mute">${J.applications.length}</span></button><button data-tab="${NEWS}" ${track===NEWS?'aria-current="page"':""}><span>New jobs</span><span class="mute">${N.openings.length}</span></button>`;
  const refocus=()=>{if(held){const el=[...document.querySelectorAll(`[data-${held}]`)].find(e=>e.dataset[held]===heldValue);if(el)el.focus({preventScroll:true})}};
  if(track===APPS){renderApps();refocus();appDetail();return}
+ if(track===NEWS){renderJobs();refocus();jobDetail();return}
  $("q").placeholder="Search name, company or email";
  const due=(S.tracks[track]||{}).follow_ups_due||0,next=S.upcoming.find(u=>u.track===track),many=n=>n===1?"follow-up":"follow-ups";
  const owed=P.filter(p=>p.answer).length,replied=owed?`<div class="bar"><b>${owed} ${owed===1?"person is":"people are"} waiting for your answer</b><button data-filter="replied">Show replies</button></div>`:"";
@@ -234,6 +298,7 @@ function render(){
 }
 function detail(){
  if(track===APPS){appDetail();return}
+ if(track===NEWS){jobDetail();return}
  const p=S.people.find(x=>x.email===picked&&x.track===track),el=$("detail");
  el.hidden=!p;document.body.classList.toggle("open",!!p);
  if(!p)return;
@@ -250,7 +315,7 @@ function shut(){
 }
 async function open_(email){
  picked=email;render();$("detail").scrollTop=0;$("shut")?.focus({preventScroll:true});
- if(track===APPS)return;
+ if(track===APPS||track===NEWS)return;
  if(cache[email]&&!cache[email].error)return;
  delete cache[email];detail();
  try{cache[email]=(await api("/api/contact",{email})).messages}catch(e){cache[email]={error:e.message}}
@@ -278,7 +343,7 @@ function showChecked(){
 showChecked();
 const few=a=>a.slice(0,3).join(", ")+(a.length>3?` and ${a.length-3} more`:"");
 function sheetNote(r){
- const apps=(r.apps_new?` ${r.apps_new} new application emails.`:"")+(r.apps_error?" Application emails could not be read: "+r.apps_error:"")+(r.apps_sheet_error?" Your applications tab could not be read: "+r.apps_sheet_error:"");
+ const apps=(r.apps_new?` ${r.apps_new} new application emails.`:"")+(r.apps_error?" Application emails could not be read: "+r.apps_error:"")+(r.apps_sheet_error?" Your applications tab could not be read: "+r.apps_sheet_error:"")+(r.jobs_error?" New jobs could not be checked: "+r.jobs_error:"");
  return apps+outreachNote(r);
 }
 function outreachNote(r){
@@ -327,7 +392,10 @@ document.addEventListener("click",e=>{const hit=e.target.closest("button"),row=e
  if(d.sort){asc=sort===d.sort?!asc:true;sort=d.sort;render()}
  if(d.tab){track=d.tab;picked=null;filter="all";sort=null;$("q").value="";render()}
  if(d.change)change(d.id,d.change);
+ if(d.copy)copyRow(hit);
+ if(d.hide)hide(d.hide);
  if(d.filter){filter=d.filter;render()}
+ if(d.facet){const [k,v]=d.facet.split(":");facet[k]=v;render()}
  if(d.pick)open_(d.pick);
  if(d.draft)act("/api/preview",{track:d.draft});
  if(d.close&&confirm("Never email "+d.close+" again?"))act("/api/close",{email:d.close})});
