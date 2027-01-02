@@ -6,6 +6,14 @@ from your Gmail, finds new internships, and drafts follow-ups. Nothing sends unt
 It also works from the command line and as an MCP server, so an assistant such as Claude can draft
 and send for you without being able to approve its own emails.
 
+![Applications tab: each job sorted by stage, with the ones that need an answer on top](docs/applications.png)
+
+| Outreach, with the full email thread | New internships from the last two weeks |
+|---|---|
+| ![Outreach tab with one contact's emails open](docs/outreach.png) | ![New jobs tab, Dallas first](docs/new-jobs.png) |
+
+People, companies and jobs in these screens are made up.
+
 ## Tracks
 
 | Track | For | How a draft is written | Gmail labels |
